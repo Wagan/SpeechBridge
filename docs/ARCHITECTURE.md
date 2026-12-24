@@ -21,6 +21,14 @@ The parent of scripts is the project root. Default Python locations are whisper-
 
 The launcher keeps environment changes process-local. The diarization script defaults PYANNOTE_METRICS_ENABLED to false unless already defined. Hub downloads and dependency network behavior remain separate. Use the GUI date workflow for isolation. The legacy transcription CLI can accept an absolute directory.
 
+## Desktop interface · 0.1.1
+
+The App controller in scripts/speech_gui.py inherits the Tk presentation in scripts/presentation.py. The main thread owns widgets and locale changes. The worker thread reads process output and passes it through the existing queue. At most 100 messages are handled per poll. The progress bar shows the latest percentage reported by the running worker. Pyannote may restart progress for each internal phase.
+
+scripts/i18n.py loads three UTF-8 catalogs. Startup reads %LOCALAPPDATA%\SpeechBridge\ui.json, falling back to the Windows user UI language and then English. Without LOCALAPPDATA, the base path is the user home directory. The preference contains only the language code. Settings are never written to a meeting folder or passed to inference.
+
+The last 2,000 application log events are kept in memory as message keys and arguments. Russian worker templates match full console lines, leaving paths and unknown diagnostics untouched. A locale change rerenders this history, progress and UI strings. Closing the window discards the history. See [catalog maintenance](../locales/README.md) and [branding](BRANDING.md).
+
 ## Evolution
 
-Keep file contracts stable while adding message catalogs and a separate UI locale setting. Pass recognition language and device to the inference workers only after configuration support lands. Separate display strings from machine-readable labels. A future installer should validate driver, codec and model access independently. A later editor can store corrected segments separately and use original timestamps for playback and export.
+Keep file contracts stable. Pass recognition language and device to the inference workers only after configuration support lands. Separate display strings from machine-readable labels. A future installer should validate driver, codec and model access independently. A later editor can store corrected segments separately and use original timestamps for playback and export.

@@ -48,6 +48,7 @@ class PipelineTests(unittest.TestCase):
         app.audio.get.return_value = str(self.audio)
         app.speakers.get.return_value = '2'
         app.log, app.status, app.buttons, app.busy = Mock(), Mock(), [], False
+        app.inputs, app.progress, app.detail = [], {}, Mock()
         with patch.object(speech_gui, 'MEETINGS', self.root / 'sandbox'), \
                 patch.object(speech_gui, 'DIARIZE_PYTHON', Path(sys.executable)), \
                 patch.object(speech_gui.threading, 'Thread') as thread:
@@ -68,7 +69,10 @@ class PipelineTests(unittest.TestCase):
         (self.work / 'transcript_speakers.txt').write_text(
             '[00:00:00 --> 00:00:01] SPEAKER_00: A\n'
             '[00:00:01 --> 00:00:02] SPEAKER_01: B\n', encoding='utf8')
-        with patch.object(speech_gui, 'tk'), patch.object(speech_gui, 'ttk') as ui:
+        app.px.side_effect = lambda value: value
+        app.root.winfo_screenheight.return_value = 900
+        with patch.object(speech_gui, 'tk'), patch.object(speech_gui, 'scroll_area'), \
+                patch.object(speech_gui, 'ttk') as ui:
             ui.Entry.return_value.get.side_effect = ['Test', 'Test', '']
             speech_gui.App.assign_names(app)
             ui.Button.call_args.kwargs['command']()

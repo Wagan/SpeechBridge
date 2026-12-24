@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 · 2026-12-24 · Multilingual interface and branding
+
+- Added instant Armenian, English and Russian language switching, Windows language detection and a per-user preference. Speech recognition remains Russian.
+- Added the Magnetoring header, SpeechBridge application icon, About dialog, progress display and localized log history.
+- Made all 50 speaker name fields accessible by scrolling. Preserved worker scripts and transcript formats.
+- Added [screenshots and verification results](docs/STAGE_0_1_1_REPORT.md). Interface acceptance and tagging are pending.
 
 - Documented the original [PyTorch installation and RTX 5060 diarization tests](installer/README.md) for installer development in v0.1.2. Current wheel availability remains unverified.
 

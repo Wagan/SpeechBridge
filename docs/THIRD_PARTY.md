@@ -20,3 +20,7 @@ Before building an installer, inventory the actual binaries, transitive librarie
 Copyright 2026 Magnetoring LLC (Armenia). Project author — Vagan Sarukhanov.
 
 The author approved the [Apache License 2.0](../LICENSE) for the original SpeechBridge code on 2026-12-24. See the [project notice](../NOTICE). This license does not replace the terms of any third-party software, model or binary described above.
+
+## Corporate identity
+
+The Magnetoring logo is included with permission for SpeechBridge and its screenshots. See [branding](BRANDING.md) for attribution and scope. No fonts are bundled.

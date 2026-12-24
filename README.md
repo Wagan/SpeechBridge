@@ -4,7 +4,9 @@
 
 SpeechBridge is a Windows desktop application for transcribing recorded meetings locally. Whisper turns speech into timestamped text. Pyannote assigns speaker labels. Listen to short clips and enter names yourself. Check uncertain turns against the recording before sharing a transcript.
 
-**v0.1.0 is the initial source release.** The interface and speech recognition currently use Russian. Independent interface and recognition language settings are planned. There is no installer yet.
+**v0.1.1 adds Armenian, English and Russian controls.** Use the language switch in the top bar at any time. On first launch the app follows the Windows display language if supported, otherwise English. It saves your choice in `%LOCALAPPDATA%\SpeechBridge\ui.json`. Recognition stays in Russian. Switching the interface preserves speaker labels, file names and transcript text. There is no installer yet.
+
+![SpeechBridge main window in English](docs/screenshots/speechbridge-en.png)
 
 ## Run from source
 

@@ -10,7 +10,12 @@ import subprocess
 import datetime
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox, simpledialog
+from tkinter import ttk, filedialog, messagebox
+
+if __package__:
+    from .presentation import Presentation, STEPS, WHITE, scroll_area
+else:
+    from presentation import Presentation, STEPS, WHITE, scroll_area
 
 ROOT = Path(__file__).resolve().parents[1]
 MEETINGS = ROOT / 'meetings'
@@ -19,66 +24,31 @@ WHISPER_PYTHON = Path(os.environ.get("SPEECHBRIDGE_WHISPER_ENV", ROOT / "whisper
 DIARIZE_PYTHON = Path(os.environ.get("SPEECHBRIDGE_DIARIZE_ENV", ROOT / "diarize-env")) / 'Scripts' / 'python.exe'
 AUDIO_EXT = {'.m4a', '.wav', '.mp3', '.flac', '.aac', '.ogg', '.opus', '.mp4'}
 STAGES = [
-    ('1. Распознать речь (Whisper)', 'transcribe_full.py', 'transcript_raw.txt'),
-    ('2. Разделить голоса (pyannote)', 'diarize_full.py', 'diarization_raw.txt'),
-    ('3. Объединить текст и голоса', 'merge_transcript.py', 'transcript_speakers.txt'),
-    ('4. Создать образцы голосов', 'extract_speaker_samples.py', None),
+    ('transcribe', 'transcribe_full.py', 'transcript_raw.txt'),
+    ('diarize', 'diarize_full.py', 'diarization_raw.txt'),
+    ('merge', 'merge_transcript.py', 'transcript_speakers.txt'),
+    ('samples', 'extract_speaker_samples.py', None),
 ]
 
-class App:
+class App(Presentation):
     def __init__(self, root):
         self.root = root
-        root.title('Расшифровка совещаний — Whisper + pyannote')
-        root.geometry('890x690')
-        root.minsize(740, 560)
         self.q = queue.Queue()
         self.busy = False
         self.meeting = tk.StringVar(value=datetime.date.today().isoformat())
         self.audio = tk.StringVar()
         self.speakers = tk.StringVar(value='9')
-        self.status = tk.StringVar(value='Готово к работе')
-        outer = ttk.Frame(root, padding=12)
-        outer.pack(fill='both', expand=True)
-        row = ttk.Frame(outer)
-        row.pack(fill='x', pady=4)
-        ttk.Label(row, text='Дата совещания:').pack(side='left')
-        ttk.Entry(row, textvariable=self.meeting, width=14).pack(side='left', padx=(6, 18))
-        ttk.Label(row, text='Количество говорящих:').pack(side='left')
-        ttk.Spinbox(row, from_=1, to=50, textvariable=self.speakers, width=6).pack(side='left', padx=6)
-        row = ttk.Frame(outer)
-        row.pack(fill='x', pady=5)
-        ttk.Label(row, text='Исходный аудиофайл:').pack(anchor='w')
-        sub = ttk.Frame(row)
-        sub.pack(fill='x')
-        ttk.Entry(sub, textvariable=self.audio).pack(side='left', fill='x', expand=True)
-        ttk.Button(sub, text='Выбрать…', command=self.select_audio).pack(side='left', padx=(8, 0))
-        ttk.Button(outer, text='Подготовить папку совещания', command=self.prepare).pack(anchor='w', pady=(7, 10))
-        ttk.Separator(outer).pack(fill='x', pady=4)
-        ttk.Label(outer, text='Этапы обработки (можно запускать отдельно):').pack(anchor='w', pady=6)
+        self.status = tk.StringVar()
         self.buttons = []
-        for idx, (label, _, _) in enumerate(STAGES):
-            btn = ttk.Button(outer, text=label, command=lambda i=idx: self.run_stage(i))
-            btn.pack(fill='x', pady=3)
-            self.buttons.append(btn)
-        sub = ttk.Frame(outer)
-        sub.pack(fill='x', pady=8)
-        ttk.Button(sub, text='5. Присвоить имена говорящим', command=self.assign_names).pack(side='left', fill='x', expand=True, padx=(0, 4))
-        ttk.Button(sub, text='6. Очистить / объединить реплики', command=self.clean).pack(side='left', fill='x', expand=True, padx=(4, 0))
-        ttk.Button(outer, text='Открыть папку совещания', command=self.open_folder).pack(anchor='w', pady=3)
-        ttk.Label(outer, textvariable=self.status).pack(anchor='w', pady=5)
-        ttk.Label(outer, text='Журнал выполнения:').pack(anchor='w')
-        frame = ttk.Frame(outer)
-        frame.pack(fill='both', expand=True)
-        self.logbox = tk.Text(frame, wrap='word', font=('Consolas', 10), height=12)
-        scrollbar = ttk.Scrollbar(frame, command=self.logbox.yview)
-        self.logbox.configure(yscrollcommand=scrollbar.set)
-        self.logbox.pack(side='left', fill='both', expand=True)
-        scrollbar.pack(side='right', fill='y')
-        self.root.after(120, self.poll)
+        self.inputs = []
+        self.progress_info = None
+        self.build()
+        self.poll_id = root.after(120, self.poll)
+        root.bind('<Destroy>', self.shutdown, add='+')
 
-    def log(self, text):
-        self.logbox.insert('end', str(text) + '\n')
-        self.logbox.see('end')
+    def shutdown(self, event):
+        if event.widget is self.root:
+            self.root.after_cancel(self.poll_id)
 
     def date(self):
         d = self.meeting.get().strip()
@@ -86,14 +56,14 @@ class App:
             if datetime.date.fromisoformat(d).isoformat() != d:
                 raise ValueError()
         except ValueError:
-            raise ValueError('Дата должна иметь формат YYYY-MM-DD')
+            raise ValueError(self.t('invalidDate'))
         return d
 
     def folder(self):
         return MEETINGS / self.date()
 
     def select_audio(self):
-        filename = filedialog.askopenfilename(title='Выберите аудиофайл', filetypes=[('Аудио', '*.m4a *.wav *.mp3 *.flac *.aac *.ogg *.opus *.mp4'), ('Все файлы', '*.*')])
+        filename = filedialog.askopenfilename(title=self.t('choose'), filetypes=[(self.t('audio'), '*.m4a *.wav *.mp3 *.flac *.aac *.ogg *.opus *.mp4'), (self.t('all'), '*.*')])
         if filename:
             self.audio.set(filename)
 
@@ -107,22 +77,22 @@ class App:
             source = Path(self.audio.get().strip()) if self.audio.get().strip() else None
             if source:
                 if not source.is_file() or source.suffix.lower() not in AUDIO_EXT:
-                    raise ValueError('Выбранный аудиофайл не найден или имеет неподдерживаемый формат')
+                    raise ValueError(self.t('badAudio'))
                 existing = [p for p in audio_dir.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXT]
                 target = audio_dir / source.name
                 if existing and (len(existing) != 1 or existing[0].resolve() != target.resolve()):
-                    raise ValueError('В папке audio уже есть другой аудиофайл. Скрипты требуют ровно один.')
+                    raise ValueError(self.t('otherAudio'))
                 if source.resolve() != target.resolve() and not target.exists():
                     shutil.copy2(source, target)
-                    self.log(f'Аудио скопировано: {target}')
+                    self.log('copied', path=target)
                 else:
-                    self.log(f'Аудио уже на месте: {target}')
+                    self.log('inPlace', path=target)
             else:
-                self.log('Папки подготовлены. Аудио не выбрано: используется уже лежащее в audio.')
-            self.log(f'Совещание: {folder}')
+                self.log('reuse')
+            self.log('prepared', path=folder)
             return True
         except Exception as exc:
-            messagebox.showerror('Подготовка', str(exc))
+            messagebox.showerror(self.t('error'), str(exc))
             return False
 
     def run_stage(self, idx):
@@ -132,35 +102,43 @@ class App:
             date = self.date()
             python_exe = DIARIZE_PYTHON if idx == 1 else WHISPER_PYTHON
             if not python_exe.is_file():
-                raise ValueError(f'Не найден Python: {python_exe}')
+                raise ValueError(self.t('noPython', path=python_exe))
             _, script, output = STAGES[idx]
             path = SCRIPTS / script
             if not path.is_file():
-                raise ValueError(f'Не найден скрипт: {path}')
+                raise ValueError(self.t('noScript', path=path))
             audio_dir = self.folder() / 'audio'
             if not audio_dir.is_dir() or len([p for p in audio_dir.iterdir() if p.suffix.lower() in AUDIO_EXT]) != 1:
-                raise ValueError('Сначала подготовьте совещание с одним аудиофайлом в папке audio.')
+                raise ValueError(self.t('needAudio'))
             if output and (self.folder() / 'work' / output).exists():
-                messagebox.showinfo('Уже выполнено', f'Результат существует:\n{output}\nПовторный запуск не требуется. Файл не перезаписываем.')
+                messagebox.showinfo(self.t('done'), self.t('exists', path=output))
                 return
             if idx == 3 and (self.folder() / 'work' / 'speaker_samples').is_dir() and list((self.folder() / 'work' / 'speaker_samples').glob('*.wav')):
-                messagebox.showinfo('Уже выполнено', 'Образцы голосов уже существуют. Не перезаписываем.')
+                messagebox.showinfo(self.t('done'), self.t('clipsExist'))
                 return
             args = [str(python_exe), '-u', str(path), date]
-            self.log(f'Окружение Python: {python_exe}')
+            self.log('python', path=python_exe)
             if idx == 1:
-                n = int(self.speakers.get())
+                try:
+                    n = int(self.speakers.get())
+                except ValueError:
+                    raise ValueError(self.t('badCount')) from None
                 if n < 1 or n > 50:
-                    raise ValueError('Количество участников: от 1 до 50')
+                    raise ValueError(self.t('badCount'))
                 args.append(str(n))
             self.busy = True
-            self.status.set('Выполняется: ' + STAGES[idx][0])
-            self.log('\n=== ' + STAGES[idx][0] + ' ===')
-            for button in self.buttons:
-                button.configure(state='disabled')
+            self.set_status('running')
+            self.log(STEPS[idx])
+            self.progress['value'] = 0
+            self.progress_info = None
+            self.detail.configure(text='')
+            for control in self.buttons + self.inputs:
+                control.configure(state='disabled')
             threading.Thread(target=self.worker, args=(args,), daemon=True).start()
         except Exception as exc:
-            messagebox.showerror('Запуск', str(exc))
+            if self.busy:
+                self.finish()
+            messagebox.showerror(self.t('error'), str(exc))
 
     def worker(self, args):
         try:
@@ -173,65 +151,86 @@ class App:
         except Exception as exc:
             self.q.put(('error', str(exc)))
 
+    def finish(self):
+        self.busy = False
+        for control in self.buttons + self.inputs:
+            control.configure(state='normal')
+        self.progress_info = None
+        self.detail.configure(text='')
+        self.set_status('error')
+
     def poll(self):
         try:
-            while True:
+            for _ in range(100):
                 kind, value = self.q.get_nowait()
                 if kind == 'line':
-                    self.log(value)
+                    self.worker_line(value)
                 else:
-                    self.busy = False
-                    for btn in self.buttons:
-                        btn.configure(state='normal')
+                    self.finish()
                     if kind == 'done':
-                        self.status.set('Завершено' if value == 0 else f'Ошибка, код {value}')
-                        self.log(f'=== Код завершения: {value} ===')
+                        if value == 0:
+                            self.set_status('done')
+                            self.progress['value'] = 100
+                        else:
+                            self.set_status('failed', n=value)
+                        self.log('exit', n=value)
                     else:
-                        self.status.set('Ошибка запуска')
-                        self.log('ОШИБКА: ' + value)
+                        self.log('launchError', reason=value)
         except queue.Empty:
             pass
-        self.root.after(120, self.poll)
+        self.poll_id = self.root.after(120, self.poll)
 
     def assign_names(self):
         try:
             work = self.folder() / 'work'
             src = work / 'transcript_speakers.txt'
             if not src.is_file():
-                raise ValueError('Сначала выполните этап 3: объединение текста и голосов.')
+                raise ValueError(self.t('needMerge'))
             dest = self.folder() / 'result' / 'transcript_named.txt'
             if dest.exists():
-                raise ValueError('Именованный текст уже существует. Файл не перезаписываем.')
+                raise ValueError(self.t('exists', path=dest))
             content = src.read_text(encoding='utf-8-sig')
             ids = sorted(set(re.findall(r'SPEAKER_\d+', content)))
             if not ids:
-                raise ValueError('В тексте не найдены идентификаторы SPEAKER_XX.')
-            win = tk.Toplevel(self.root)
-            win.title('Присвоение имён')
-            win.geometry('460x' + str(min(720, 130 + 37 * len(ids))))
+                raise ValueError(self.t('noLabels'))
+            win = tk.Toplevel(self.root, bg=WHITE, padx=16, pady=14)
+            win.title(self.t('names'))
             win.transient(self.root)
-            ttk.Label(win, text='Прослушайте образцы и введите имена. Пустое поле = оставить SPEAKER_XX.', wraplength=425).pack(padx=12, pady=12)
+            win.grab_set()
+            win.bind('<Escape>', lambda e: win.destroy())
+            height = min(self.root.winfo_screenheight()-100, self.px(235 + 50*len(ids)))
+            win.geometry(f'{self.px(510)}x{height}')
+            win.minsize(self.px(450), self.px(260))
+            ttk.Label(win, text=self.t('nameHint'), wraplength=self.px(400)).pack(pady=(0, 10))
+            footer = ttk.Frame(win)
+            footer.pack(side='bottom', fill='x')
+            rows = scroll_area(win, 1, self.px(52*len(ids)))
             fields = {}
             for speaker in ids:
-                row = ttk.Frame(win)
+                row = ttk.Frame(rows)
                 row.pack(fill='x', padx=12, pady=3)
                 ttk.Label(row, text=speaker, width=15).pack(side='left')
-                entry = ttk.Entry(row)
+                entry = ttk.Entry(row, font=self.normal)
                 entry.pack(side='left', fill='x', expand=True)
                 fields[speaker] = entry
             def save():
                 mapping = {key: entry.get().strip() for key, entry in fields.items() if entry.get().strip()}
                 if any('\n' in name or '\r' in name for name in mapping.values()):
-                    messagebox.showerror('Ошибка', 'Имя не может содержать перевод строки', parent=win)
+                    messagebox.showerror(self.t('error'), self.t('newline'), parent=win)
                     return
-                dest.parent.mkdir(parents=True, exist_ok=True)
                 named = re.sub(r'SPEAKER_\d+', lambda m: mapping.get(m.group(), m.group()), content)
-                dest.write_text(named, encoding='utf-8')
-                self.log(f'Именованный текст: {dest}')
+                try:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with dest.open('x', encoding='utf-8') as target:
+                        target.write(named)
+                except OSError as exc:
+                    messagebox.showerror(self.t('error'), str(exc), parent=win)
+                    return
+                self.log('named', path=dest)
                 win.destroy()
-            ttk.Button(win, text='Сохранить именованный текст', command=save).pack(pady=14)
+            ttk.Button(footer, text=self.t('save'), command=save, style='Go.TButton').pack(pady=(12, 0))
         except Exception as exc:
-            messagebox.showerror('Имена', str(exc))
+            messagebox.showerror(self.t('error'), str(exc))
 
     def clean(self):
         try:
@@ -239,9 +238,9 @@ class App:
             src = folder / 'transcript_named.txt'
             dest = folder / 'transcript_clean.txt'
             if not src.exists():
-                raise ValueError('Сначала присвойте имена говорящим (этап 5).')
+                raise ValueError(self.t('needNames'))
             if dest.exists():
-                raise ValueError('Очищенный текст уже существует. Файл не перезаписываем.')
+                raise ValueError(self.t('exists', path=dest))
             text = src.read_text(encoding='utf-8-sig')
             pat = re.compile(r'^\[(\d+:\d+:\d+(?:\.\d+)?)\s*-->\s*(\d+:\d+:\d+(?:\.\d+)?)\]\s*(.*?):\s*(.*)$')
             segments = []
@@ -258,26 +257,28 @@ class App:
                     else:
                         segments.append(dict(start=start, end=end, name=name, speech=speech))
             if not segments:
-                raise ValueError('Не удалось распознать строки с таймкодами и говорящими. Проверьте формат transcript_named.txt.')
+                raise ValueError(self.t('badText'))
             dest.write_text('\n'.join(f"[{s['start']} --> {s['end']}] {s['name']}: {s['speech']}" for s in segments) + '\n', encoding='utf-8')
-            self.log(f'Готово: {dest} ({len(segments)} реплик)')
-            messagebox.showinfo('Готово', f'Итоговый файл:\n{dest}')
+            self.log('cleaned', path=dest, n=len(segments))
+            messagebox.showinfo(self.t('done'), self.t('final', path=dest))
         except Exception as exc:
-            messagebox.showerror('Очистка', str(exc))
+            messagebox.showerror(self.t('error'), str(exc))
 
     def open_folder(self):
         try:
             folder = self.folder()
             if not folder.is_dir():
-                raise ValueError('Папка совещания пока не создана')
+                raise ValueError(self.t('noFolder'))
             os.startfile(str(folder))
         except Exception as exc:
-            messagebox.showerror('Папка', str(exc))
+            messagebox.showerror(self.t('error'), str(exc))
 
 if __name__ == '__main__':
     if os.name != 'nt':
         print('Приложение предназначено для Windows.')
         sys.exit(1)
+    import ctypes
+    ctypes.windll.user32.SetProcessDPIAware()
     root = tk.Tk()
     App(root)
     root.mainloop()

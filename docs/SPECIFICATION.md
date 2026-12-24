@@ -1,4 +1,4 @@
-# SpeechBridge requirements · v0.1.0
+# SpeechBridge requirements · v0.1.1
 
 SpeechBridge processes a recording on a Windows workstation. The operator verifies speaker labels and supplies names. A speaker label is local to one recording. The application does not maintain a biometric identity database.
 
@@ -19,5 +19,8 @@ The GUI provides progress, subprocess logs, error dialogs and a folder shortcut.
 - One recording per date. Use WAV, FLAC, MP3, M4A or MP4 across all stages. Codec support depends on the local decoders.
 - Timecodes refer to the supplied media. Speech recognition, overlap and speaker attribution require human review.
 - Keep audio, clips, paths, identities, text and credentials private. Model retrieval may require network access and authentication.
-- Future interface locale (hy, en or ru) must be independent of recognition language. Localize dialogs, errors, progress, installer, notifications and user guides. Changing locale must preserve saved text, filenames and identifiers.
+- Offer Հայերեն, English and Русский in the header without restart. Use a valid per-user preference first, then the supported Windows display language, then English.
+- Refresh controls, status, progress and application log messages on selection. Preserve input values, active work, Russian recognition, saved text, filenames and identifiers. Native Windows controls and library diagnostics may follow their own language.
+- Provide localized name entry with scrolling, an About dialog with developer, author, contact, license and website links, and a visible indicator of the fixed recognition language.
+- Installer localization is planned for 0.1.2. Keep the three user guides aligned.
 - A release must document the tested environment and distinguish simulated tests from actual inference.
